@@ -28,22 +28,30 @@ public class Export
   public static int exportAll ()
   {
     List<String> fileNames = FileUtil.fileNamesInDirectory("rsrc/config/");
+    int converted = 0;
     for (String fileName : fileNames) {
       // special delivery for parma.
       if (fileName.contains("colordefs")) continue;
 
-      if (fileName.endsWith(".dat")) convert(new File(PathUtil.getPathToConfig(fileName)));
+      if (fileName.endsWith(".dat")) {
+        convert(new File(PathUtil.getPathToConfig(fileName)));
+        converted++;
+      }
     }
-    return fileNames.size();
+    return converted;
   }
 
   public static int exportAllCrucible ()
   {
     List<String> fileNames = FileUtil.fileNamesInDirectory("crucible/rsrc/config/");
+    int converted = 0;
     for (String fileName : fileNames) {
-      if (fileName.endsWith(".dat")) convert(new File(PathUtil.getPathToCrucibleConfig(fileName)));
+      if (fileName.endsWith(".dat")) {
+        convert(new File(PathUtil.getPathToCrucibleConfig(fileName)));
+        converted++;
+      }
     }
-    return fileNames.size();
+    return converted;
   }
 
   private static void convert (File file)
@@ -51,37 +59,46 @@ public class Export
     String path = file.getAbsolutePath();
     String dest = path.replaceFirst("\\.dat$", ".xml");
 
-    BinaryImporter in = null;
-    XMLExporter out = null;
-    try {
-      in = new BinaryImporter(new FileInputStream(file));
-      out = new XMLExporter(new FileOutputStream(dest));
-    } catch (FileNotFoundException e) {
-      throw new RuntimeException(e);
-    }
-
-    Object object = null;
-
     Method readObject = getReadObjectMethod();
     Method writeObject = getWriteObjectMethod();
 
-    while (true) {
-      try {
-        object = readObject.invoke(in);
-      } catch (Exception e) {
-        in.close();
-        out.close();
-        return;
+    try (BinaryImporter in = new BinaryImporter(new FileInputStream(file))) {
+      // read before opening the output, so that a failed read doesn't clobber an existing .xml.
+      Object object = read(readObject, in, file);
+      if (object == null) throw new RuntimeException("Nothing to export in " + file);
+
+      try (XMLExporter out = new XMLExporter(new FileOutputStream(dest))) {
+        while (object != null) {
+          String className = StringUtil.sanitizedClassName(String.valueOf(object.getClass()));
+          System.out.println("Exporting " + className + "...");
+          try {
+            writeObject.invoke(out, object);
+          } catch (InvocationTargetException e) {
+            throw new RuntimeException("Failed to write " + dest, e.getCause());
+          } catch (IllegalAccessException e) {
+            throw new RuntimeException(e);
+          }
+          System.out.println("Successfully exported " + className);
+          object = read(readObject, in, file);
+        }
       }
-      System.out.println("Exporting " + StringUtil.sanitizedClassName(String.valueOf(object.getClass())) + "...");
-      try {
-        writeObject.invoke(out, object);
-      } catch (InvocationTargetException e) {
-        throw new RuntimeException(e.getCause());
-      } catch (IllegalAccessException e) {
-        throw new RuntimeException(e);
-      }
-      System.out.println("Successfully exported " + StringUtil.sanitizedClassName(String.valueOf(object.getClass())));
+    } catch (IOException e) {
+      throw new RuntimeException(e);
+    }
+  }
+
+  /**
+   * Reads the next object, or returns null once the end of the file is reached.
+   */
+  private static Object read (Method readObject, BinaryImporter in, File file)
+  {
+    try {
+      return readObject.invoke(in);
+    } catch (InvocationTargetException e) {
+      if (e.getCause() instanceof EOFException) return null;
+      throw new RuntimeException("Failed to read " + file, e.getCause());
+    } catch (IllegalAccessException e) {
+      throw new RuntimeException(e);
     }
   }
 

@@ -84,7 +84,7 @@ public class DatdecCLI
     if (cmd.hasOption("i")) {
       String[] configs = cmd.getOptionValues("i");
       int nConfigs;
-      if (configs.length > 0) {
+      if (configs != null && configs.length > 0) {
         nConfigs = 0;
         for (String config : configs) {
           if (!config.contains(".xml")) {

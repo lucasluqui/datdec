@@ -94,6 +94,10 @@
             <manifest>
               <mainClass>com.lucasluqui.datdec.cli.DatdecCLI</mainClass> <!-- your main class here -->
             </manifest>
+            <manifestEntries>
+              <!-- lwjgl is needed to read any .dat with geometry in it. -->
+              <Class-Path>code/projectx-pcode.jar code/lwjgl.jar</Class-Path>
+            </manifestEntries>
           </archive>
           <descriptorRefs>
             <descriptorRef>jar-with-dependencies</descriptorRef>
